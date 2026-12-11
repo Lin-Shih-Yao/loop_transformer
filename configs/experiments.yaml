@@ -1,0 +1,58 @@
+# Zero-Shot Looped Transformer Diagnostic Experiments Configuration
+# Phase 1: Pure FP16/BF16 topology & operator numerical stability diagnostics
+# Phase 2 (Reserved): Quantization bit-schedules plugged via RuntimeContext
+
+defaults:
+  head_keep: 4
+  tail_keep: 4
+  repeat_factor: 2
+  modes:
+    - monolithic
+    - segmented
+    - local_only
+  eval:
+    dataset_name: Salesforce/wikitext
+    dataset_config: wikitext-2-raw-v1
+    dataset_split: test
+    max_length: 2048
+    stride: 512
+    dtype: bfloat16
+  output_dir: results
+  # Reserved for Phase 2 (unused in Phase 1)
+  quantization:
+    method: none
+    weight_bits: 16
+    act_bits: 16
+    act_clipped: false
+
+# Verified T=1 (no-loop) golden baselines from ../model_quantization/FINAL_REPORT_zh.md
+models:
+  meta-llama/Llama-3.2-1B:
+    family: llama
+    num_layers: 16
+    segment_size: 4
+    baseline_t1:
+      ppl: 11.4027
+      a8_note: "Fragile to W16A8 Clipped"
+
+  google/gemma-2-2b:
+    family: gemma2
+    num_layers: 26
+    segment_size: 2
+    baseline_t1:
+      ppl: 11.8346
+      peak_layer: 25
+      peak_par: 123.4
+      peak_absmax: 58.00
+      a8_note: "A8-resistant"
+
+  Qwen/Qwen3.5-2B:
+    family: qwen3_5
+    num_layers: 24
+    segment_size: 4
+    baseline_t1:
+      ppl: 10.6631
+      peak_layer: 23
+      peak_par: 18.2
+      peak_absmax: 40.50
+      a8_note: "A8-resistant"

@@ -1,0 +1,18 @@
+# Core Deep Learning & Modeling Frameworks
+torch>=2.0.0
+transformers>=4.45.0
+accelerate>=0.28.0
+datasets>=2.18.0
+
+# Tokenizer & Multimodal Processor Dependencies
+protobuf>=3.20.0
+sentencepiece>=0.1.99
+
+# Config, Scientific Computing & System Monitoring
+pyyaml>=6.0.0
+numpy>=1.24.0
+psutil>=5.9.0
+tqdm>=4.65.0
+
+# Unit Testing
+pytest>=7.0.0
