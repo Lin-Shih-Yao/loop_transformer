@@ -73,7 +73,7 @@ class _DummyCausalModel(nn.Module):
 def test_config_baselines_loaded():
     cfg = load_experiment_config()
     assert get_baseline_ppl(cfg, "Qwen/Qwen3.5-2B") == 10.6631
-    assert get_baseline_ppl(cfg, "meta-llama/Llama-3.2-1B") == 11.4027
+    assert get_baseline_ppl(cfg, "meta-llama/Llama-3.2-1B") == 8.5945
     assert get_baseline_ppl(cfg, "google/gemma-2-2b") == 11.8346
 
 

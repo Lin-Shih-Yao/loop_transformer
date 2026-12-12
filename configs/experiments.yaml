@@ -32,7 +32,7 @@ models:
     num_layers: 16
     segment_size: 4
     baseline_t1:
-      ppl: 11.4027
+      ppl: 8.5945  # Verified T=1 (2048/512 sliding-window BF16; FP16=8.5890)
       a8_note: "Fragile to W16A8 Clipped"
 
   google/gemma-2-2b:

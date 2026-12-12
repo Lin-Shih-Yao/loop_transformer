@@ -126,9 +126,16 @@ class StepObserver:
             "loop1_local_max_l2": max(local_l2s) if local_l2s else None,
         }
 
-    def export_trajectory_csv(self, output_dir: str, model_id: str, mode: str) -> str:
-        """Writes loop_trajectory_{model}_{mode}.csv atomically and returns its path."""
-        path = os.path.join(output_dir, f"loop_trajectory_{model_slug(model_id)}_{mode}.csv")
+    def export_trajectory_csv(
+        self,
+        output_dir: str,
+        model_id: str,
+        mode: str,
+        tag: str | None = None,
+    ) -> str:
+        """Writes loop_trajectory_{model}_{mode}[_{tag}].csv atomically and returns its path."""
+        suffix = f"_{tag}" if tag else ""
+        path = os.path.join(output_dir, f"loop_trajectory_{model_slug(model_id)}_{mode}{suffix}.csv")
         write_csv_rows(path, TRAJECTORY_FIELDS, self.get_trajectory_rows())
         return path
 

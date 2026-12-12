@@ -85,7 +85,8 @@ def _run_single_mode(
         max_steps=max_steps,
     )
 
-    traj_path = observer.export_trajectory_csv(output_dir, model_id, mode)
+    run_tag = f"h{head_keep}_t{tail_keep}_r{repeat_factor}"
+    traj_path = observer.export_trajectory_csv(output_dir, model_id, mode, tag=run_tag)
     sum_path = observer.append_summary_csv(
         output_dir=output_dir,
         model_id=model_id,
