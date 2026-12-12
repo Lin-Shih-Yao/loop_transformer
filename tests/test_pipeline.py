@@ -21,7 +21,7 @@ from src.architecture import (
     infer_segment_period,
     inspect_model_layer_types,
 )
-from src.data import evaluate_sliding_ppl
+from src.data import evaluate_sliding_ppl, extract_gsm8k_answer, greedy_generate
 from src.quant import StepObserver
 from src.runtime import LoopForwardEngine, RuntimeContext, StepIndexedCache
 
@@ -141,6 +141,29 @@ def test_engine_nested_backbone_softcap_and_csv(tmp_path):
     with open(traj_csv, encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
     assert len(rows) == len(schedule)
+
+
+def test_inference_eval_helpers():
+    assert extract_gsm8k_answer("Step 1: 3 + 4 = 7. #### 7") == "7"
+    assert extract_gsm8k_answer("Total is \\boxed{1,234}") == "1234"
+    assert extract_gsm8k_answer("Answer: -42.5") == "-42.5"
+
+    class _FakeTok:
+        eos_token_id = 0
+        def __call__(self, text, return_tensors="pt"):
+            return SimpleNamespace(input_ids=torch.tensor([[1, 2]]))
+        def decode(self, ids, skip_special_tokens=True):
+            return " ".join(str(int(i)) for i in ids)
+
+    calls = {"n": 0}
+    def _fake_fwd(input_ids, use_cache=False, logits_to_keep=1):
+        assert use_cache is False
+        calls["n"] += 1
+        logits = torch.zeros((1, 1, 10))
+        logits[0, 0, 5 if calls["n"] < 3 else 0] = 10.0
+        return SimpleNamespace(logits=logits)
+
+    assert greedy_generate(_fake_fwd, _FakeTok(), "hi", device="cpu", max_new_tokens=5) == "5 5"
 
 
 def test_all_python_files_under_200_lines():

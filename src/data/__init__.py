@@ -1,3 +1,9 @@
+from src.data.inference_eval import (
+    evaluate_gsm8k,
+    evaluate_humaneval,
+    extract_gsm8k_answer,
+    greedy_generate,
+)
 from src.data.packer import (
     DATASET_REGISTRY,
     compute_chunked_nll,
@@ -12,4 +18,8 @@ __all__ = [
     "load_eval_corpus",
     "compute_chunked_nll",
     "evaluate_sliding_ppl",
+    "greedy_generate",
+    "extract_gsm8k_answer",
+    "evaluate_gsm8k",
+    "evaluate_humaneval",
 ]
