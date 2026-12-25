@@ -34,4 +34,23 @@ def get_baseline_ppl(config: dict[str, Any], model_id: str) -> float | None:
     return float(ppl) if ppl is not None else None
 
 
-__all__ = ["DEFAULT_CONFIG_PATH", "load_experiment_config", "get_model_spec", "get_baseline_ppl"]
+def get_damping_preset(config: dict[str, Any], damping_mode: str, repeat_factor: int) -> list[float] | None:
+    """Returns configured alpha list for (damping_mode, repeat_factor) if present in YAML."""
+    schedules = config.get("damping_schedules", {})
+    entry = schedules.get(damping_mode, {})
+    alphas_map = entry.get("alphas")
+    if isinstance(alphas_map, dict):
+        vals = alphas_map.get(repeat_factor) or alphas_map.get(str(repeat_factor))
+        return [float(v) for v in vals] if vals else None
+    if isinstance(alphas_map, list) and len(alphas_map) == repeat_factor:
+        return [float(v) for v in alphas_map]
+    return None
+
+
+__all__ = [
+    "DEFAULT_CONFIG_PATH",
+    "load_experiment_config",
+    "get_model_spec",
+    "get_baseline_ppl",
+    "get_damping_preset",
+]

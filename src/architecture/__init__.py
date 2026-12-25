@@ -17,9 +17,11 @@ from src.architecture.loader import (
 )
 from src.architecture.scheduler import (
     LOCAL_OP_TYPES,
+    VALID_DAMPING_MODES,
     VALID_LOOP_MODES,
     ExecutionStep,
     build_execution_schedule,
+    resolve_damping_alphas,
 )
 
 __all__ = [
@@ -37,7 +39,9 @@ __all__ = [
     "load_causal_model",
     "load_model_and_tokenizer",
     "VALID_LOOP_MODES",
+    "VALID_DAMPING_MODES",
     "LOCAL_OP_TYPES",
     "ExecutionStep",
+    "resolve_damping_alphas",
     "build_execution_schedule",
 ]

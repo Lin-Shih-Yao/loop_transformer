@@ -25,7 +25,7 @@ defaults:
     act_bits: 16
     act_clipped: false
 
-# Verified T=1 (no-loop) golden baselines from ../model_quantization/FINAL_REPORT_zh.md
+# Verified T=1 (no-loop) golden baselines (2048/512 sliding-window BF16)
 models:
   meta-llama/Llama-3.2-1B:
     family: llama
@@ -35,24 +35,59 @@ models:
       ppl: 8.5945  # Verified T=1 (2048/512 sliding-window BF16; FP16=8.5890)
       a8_note: "Fragile to W16A8 Clipped"
 
-  google/gemma-2-2b:
-    family: gemma2
-    num_layers: 26
-    segment_size: 2
+  meta-llama/Llama-3.2-3B:
+    family: llama
+    num_layers: 28
+    segment_size: 4
     baseline_t1:
-      ppl: 11.8346
-      peak_layer: 25
-      peak_par: 123.4
-      peak_absmax: 58.00
-      a8_note: "A8-resistant"
+      ppl: 9.5177  # Verified T=1 (2048/512 sliding-window BF16)
 
   Qwen/Qwen3.5-2B:
     family: qwen3_5
     num_layers: 24
     segment_size: 4
     baseline_t1:
-      ppl: 10.6631
+      ppl: 10.6646  # Verified T=1 (2048/512 sliding-window BF16)
       peak_layer: 23
       peak_par: 18.2
       peak_absmax: 40.50
       a8_note: "A8-resistant"
+
+  Qwen/Qwen3.5-4B:
+    family: qwen3_5
+    num_layers: 32
+    segment_size: 4
+    baseline_t1:
+      ppl: 8.2480  # Verified T=1 (2048/512 sliding-window BF16)
+
+# Damped Euler / Non-Uniform Loop Update Schedules (Phase 1)
+# Applied at loop block exit: h <- (1 - alpha) * block_input + alpha * h
+damping_schedules:
+  naive:
+    description: "Undamped standard overwrite (alpha=1.0 every iteration)"
+    alphas:
+      2: [1.0, 1.0]
+      3: [1.0, 1.0, 1.0]
+  uniform:
+    description: "Uniform Damped Euler (alpha=1/K)"
+    alphas:
+      2: [0.5, 0.5]
+      3: [0.3333, 0.3333, 0.3333]
+  decreasing:
+    description: "Monotonically decreasing step sizes"
+    alphas:
+      2: [0.65, 0.35]
+      3: [0.50, 0.30, 0.20]
+  increasing:
+    description: "Monotonically increasing step sizes"
+    alphas:
+      2: [0.35, 0.65]
+      3: [0.20, 0.30, 0.50]
+  u_shape:
+    description: "High -> Low -> High U-shaped damping gradient"
+    alphas:
+      2: [0.50, 0.50]
+      3: [0.40, 0.20, 0.40]
+  custom:
+    description: "User-supplied alpha weight array"
+    alphas: []

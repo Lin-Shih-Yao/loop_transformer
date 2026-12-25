@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import torch
 import torch.nn as nn
 
-from configs import get_baseline_ppl, load_experiment_config
+from configs import get_baseline_ppl, get_damping_preset, load_experiment_config
 from src.architecture import (
     OP_FULL,
     OP_LINEAR,
@@ -20,6 +20,7 @@ from src.architecture import (
     build_execution_schedule,
     infer_segment_period,
     inspect_model_layer_types,
+    resolve_damping_alphas,
 )
 from src.data import evaluate_sliding_ppl, extract_gsm8k_answer, greedy_generate
 from src.quant import StepObserver
@@ -72,9 +73,11 @@ class _DummyCausalModel(nn.Module):
 
 def test_config_baselines_loaded():
     cfg = load_experiment_config()
-    assert get_baseline_ppl(cfg, "Qwen/Qwen3.5-2B") == 10.6631
+    assert get_baseline_ppl(cfg, "Qwen/Qwen3.5-2B") == 10.6646
+    assert get_baseline_ppl(cfg, "Qwen/Qwen3.5-4B") == 8.2480
     assert get_baseline_ppl(cfg, "meta-llama/Llama-3.2-1B") == 8.5945
-    assert get_baseline_ppl(cfg, "google/gemma-2-2b") == 11.8346
+    assert get_baseline_ppl(cfg, "meta-llama/Llama-3.2-3B") == 9.5177
+    assert get_damping_preset(cfg, "u_shape", 3) == [0.4, 0.2, 0.4]
 
 
 def test_inspector_all_three_families():
@@ -107,6 +110,11 @@ def test_scheduler_modes_and_invariants():
     # In local_only, full_attention layers (7, 11) never get loop_idx > 0
     assert all(s.loop_idx == 0 for s in loc if s.op_type == OP_FULL)
     assert [s.layer_idx for s in loc[4:11]] == [4, 5, 6, 4, 5, 6, 7]
+    assert all(s.alpha == 1.0 for s in mono)
+    u3 = build_execution_schedule(qwen_types, mode="monolithic", head_keep=4, tail_keep=4, repeat_factor=3, damping_mode="u_shape")
+    assert resolve_damping_alphas("u_shape", 3) == [0.4, 0.2, 0.4]
+    assert [(s.loop_idx, s.alpha) for s in u3 if s.is_block_end] == [(0, 0.4), (1, 0.2), (2, 0.4)]
+    assert [s.layer_idx for s in u3 if s.is_block_start] == [4, 4, 4]
 
 
 def test_engine_nested_backbone_softcap_and_csv(tmp_path):
