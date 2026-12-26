@@ -106,8 +106,9 @@ def evaluate_gsm8k(
     device: str = "cuda",
     max_samples: int = 50,
     max_new_tokens: int = 192,
+    generate_only: bool = False,
 ) -> dict:
-    """Evaluates 4-shot GSM8K math reasoning accuracy via greedy generation."""
+    """Evaluates (or generates only for) 4-shot GSM8K math reasoning via greedy decoding."""
     ds = _load_first_dataset([("openai/gsm8k", "main", "test"), ("gsm8k", "main", "test")])
     n = min(max_samples, len(ds)) if max_samples else len(ds)
     correct, samples, t0 = 0, [], time.time()
@@ -116,15 +117,18 @@ def evaluate_gsm8k(
         item = ds[idx]
         prompt = f"{GSM8K_FEW_SHOT}Question: {item['question'].strip()}\nAnswer:"
         completion = greedy_generate(forward_fn, tokenizer, prompt, device, max_new_tokens, GSM8K_STOPS)
-        pred = extract_gsm8k_answer(completion)
         gold = extract_gsm8k_answer(item["answer"])
-        passed = _numeric_equal(pred, gold)
-        correct += int(passed)
-        samples.append({"idx": idx, "question": item["question"], "gold": gold, "pred": pred, "passed": passed, "completion": completion})
+        row = {"idx": idx, "question": item["question"], "gold": gold, "completion": completion}
+        if not generate_only:
+            pred = extract_gsm8k_answer(completion)
+            passed = _numeric_equal(pred, gold)
+            correct += int(passed)
+            row.update({"pred": pred, "passed": passed})
+        samples.append(row)
         reclaim_memory(device)
 
     elapsed = time.time() - t0
-    acc = (correct / n * 100.0) if n > 0 else 0.0
+    acc = (correct / n * 100.0) if (n > 0 and not generate_only) else 0.0
     return {"task": "gsm8k", "accuracy_pct": acc, "correct": correct, "total": n, "elapsed_sec": elapsed, "samples": samples}
 
 
@@ -144,8 +148,9 @@ def evaluate_humaneval(
     max_samples: int = 50,
     max_new_tokens: int = 192,
     timeout_sec: float = 3.0,
+    generate_only: bool = False,
 ) -> dict:
-    """Evaluates HumanEval pass@1 code generation via isolated subprocess tests."""
+    """Evaluates (or generates only for) HumanEval pass@1 code generation."""
     ds = _load_first_dataset([("openai/openai_humaneval", None, "test"), ("openai_humaneval", None, "test")])
     n = min(max_samples, len(ds)) if max_samples else len(ds)
     correct, samples, t0 = 0, [], time.time()
@@ -154,12 +159,35 @@ def evaluate_humaneval(
         item = ds[idx]
         prompt = item["prompt"]
         completion = greedy_generate(forward_fn, tokenizer, prompt, device, max_new_tokens, HUMANEVAL_STOPS)
-        full_code = f"{prompt}{completion}\n\n{item['test']}\n\ncheck({item['entry_point']})\n"
-        passed = _check_humaneval_code(full_code, timeout_sec=timeout_sec)
-        correct += int(passed)
-        samples.append({"idx": idx, "task_id": item["task_id"], "passed": passed, "completion": completion})
+        row = {
+            "idx": idx, "task_id": item["task_id"], "prompt": prompt,
+            "entry_point": item["entry_point"], "test": item["test"], "completion": completion,
+        }
+        if not generate_only:
+            full_code = f"{prompt}{completion}\n\n{item['test']}\n\ncheck({item['entry_point']})\n"
+            passed = _check_humaneval_code(full_code, timeout_sec=timeout_sec)
+            correct += int(passed)
+            row["passed"] = passed
+        samples.append(row)
         reclaim_memory(device)
 
     elapsed = time.time() - t0
-    acc = (correct / n * 100.0) if n > 0 else 0.0
+    acc = (correct / n * 100.0) if (n > 0 and not generate_only) else 0.0
     return {"task": "humaneval", "accuracy_pct": acc, "correct": correct, "total": n, "elapsed_sec": elapsed, "samples": samples}
+
+
+def score_samples(samples: list[dict], task: str, timeout_sec: float = 3.0) -> dict:
+    """Scores previously generated GSM8K or HumanEval JSONL records offline."""
+    correct, total = 0, len(samples)
+    for row in samples:
+        if task == "gsm8k":
+            pred = extract_gsm8k_answer(row.get("completion", ""))
+            passed = _numeric_equal(pred, row.get("gold"))
+            row.update({"pred": pred, "passed": passed})
+        else:
+            full_code = f"{row['prompt']}{row.get('completion', '')}\n\n{row['test']}\n\ncheck({row['entry_point']})\n"
+            passed = _check_humaneval_code(full_code, timeout_sec=timeout_sec)
+            row["passed"] = passed
+        correct += int(passed)
+    acc = (correct / total * 100.0) if total > 0 else 0.0
+    return {"task": task, "accuracy_pct": acc, "correct": correct, "total": total}

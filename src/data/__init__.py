@@ -3,6 +3,7 @@ from src.data.inference_eval import (
     evaluate_humaneval,
     extract_gsm8k_answer,
     greedy_generate,
+    score_samples,
 )
 from src.data.packer import (
     DATASET_REGISTRY,
@@ -22,4 +23,5 @@ __all__ = [
     "extract_gsm8k_answer",
     "evaluate_gsm8k",
     "evaluate_humaneval",
+    "score_samples",
 ]

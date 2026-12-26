@@ -5,6 +5,7 @@ and saves per-sample JSONL completions for qualitative side-by-side inspection.
 """
 
 import argparse
+import glob
 import json
 import os
 import sys
@@ -21,7 +22,7 @@ from src.architecture import (
     load_model_and_tokenizer,
     resolve_damping_alphas,
 )
-from src.data import evaluate_gsm8k, evaluate_humaneval
+from src.data import evaluate_gsm8k, evaluate_humaneval, score_samples
 from src.runtime import LoopForwardEngine, RuntimeContext, StepIndexedCache
 from src.utils import append_csv_row, get_optimal_device, model_slug, reclaim_memory, resolve_output_dir
 
@@ -49,6 +50,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dtype", type=str, default=None, choices=["bfloat16", "float16", "float32"])
     parser.add_argument("--device", type=str, default=None)
     parser.add_argument("--output_dir", type=str, default=None)
+    parser.add_argument("--generate_only", action="store_true", help="Save JSONL completions only (skip local scoring)")
+    parser.add_argument("--score_dir", type=str, default=None, help="Offline local scoring directory of JSONL files")
     return parser.parse_args()
 
 
@@ -64,6 +67,22 @@ def _write_samples_jsonl(path: str, samples: list[dict]) -> None:
     with open(path, "w", encoding="utf-8") as handle:
         for row in samples:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def _score_directory_offline(score_dir: str) -> None:
+    """Scores all saved inference_samples_*.jsonl files locally without loading any model."""
+    files = sorted(glob.glob(os.path.join(score_dir, "inference_samples_*.jsonl")))
+    if not files:
+        print(f"⚠️ No inference_samples_*.jsonl found in {score_dir}")
+        return
+    for path in files:
+        base = os.path.basename(path)
+        task = "gsm8k" if base.endswith("_gsm8k.jsonl") else "humaneval"
+        with open(path, encoding="utf-8") as handle:
+            samples = [json.loads(line) for line in handle if line.strip()]
+        res = score_samples(samples, task=task)
+        _write_samples_jsonl(path, samples)
+        print(f"📊 {base}: {res['correct']}/{res['total']} ({res['accuracy_pct']:.2f}%)")
 
 
 def _run_mode_tasks(
@@ -83,6 +102,7 @@ def _run_mode_tasks(
     max_new_tokens: int,
     device: str,
     output_dir: str,
+    generate_only: bool = False,
 ) -> None:
     preset = get_damping_preset(cfg, damping_mode, repeat_factor)
     alphas = resolve_damping_alphas(damping_mode, repeat_factor, custom_alphas=custom_alphas, preset_alphas=preset)
@@ -99,12 +119,15 @@ def _run_mode_tasks(
     for task in tasks:
         print(f"\n🧪 [{model_id}] Task={task} | Mode={mode} | Damping={damping_mode} {alphas} | {tag} | n={max_samples}")
         if task == "gsm8k":
-            res = evaluate_gsm8k(engine, tokenizer, device=device, max_samples=max_samples, max_new_tokens=max_new_tokens)
+            res = evaluate_gsm8k(engine, tokenizer, device=device, max_samples=max_samples, max_new_tokens=max_new_tokens, generate_only=generate_only)
         else:
-            res = evaluate_humaneval(engine, tokenizer, device=device, max_samples=max_samples, max_new_tokens=max_new_tokens)
+            res = evaluate_humaneval(engine, tokenizer, device=device, max_samples=max_samples, max_new_tokens=max_new_tokens, generate_only=generate_only)
 
         samples_path = os.path.join(output_dir, f"inference_samples_{slug}_{mode}_{tag}_{task}.jsonl")
         _write_samples_jsonl(samples_path, res["samples"])
+        if generate_only:
+            print(f"💾 [{task}] Saved {res['total']} completions ({res['elapsed_sec']:.1f}s) -> {samples_path}")
+            continue
 
         sum_path = os.path.join(output_dir, f"inference_summary_{slug}.csv")
         append_csv_row(
@@ -126,6 +149,9 @@ def _run_mode_tasks(
 
 def main() -> None:
     args = parse_args()
+    if args.score_dir:
+        _score_directory_offline(args.score_dir)
+        return
     cfg = load_experiment_config(args.config)
     defaults = cfg.get("defaults", {})
 
@@ -149,7 +175,7 @@ def main() -> None:
                 _run_mode_tasks(
                     adapter, tokenizer, model_id, mode, damping_mode, args.custom_alphas, cfg,
                     args.tasks, head_keep, tail_keep, args.repeat_factor, seg,
-                    args.max_samples, args.max_new_tokens, device, output_dir,
+                    args.max_samples, args.max_new_tokens, device, output_dir, generate_only=args.generate_only,
                 )
 
         del adapter, model, tokenizer
